@@ -291,42 +291,72 @@ function ensurePostTransport() {
   KVN_PPE_POST_IFRAME.addEventListener('load', function() {
     console.log('📥 Iframe loaded');
     
-    // Try to access iframe content
-    try {
-      var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
-      console.log('📄 Iframe document:', iframeDoc ? 'accessible' : 'blocked');
-      if (iframeDoc) {
-        console.log('📝 Iframe HTML length:', iframeDoc.documentElement.innerHTML.length);
-        console.log('📝 Iframe body text:', iframeDoc.body ? iframeDoc.body.innerText : 'no body');
+    // Method 1: Try to read window.name (works even with CORS)
+    setTimeout(function() {
+      try {
+        var iframeName = KVN_PPE_POST_IFRAME.contentWindow.name;
+        console.log('🔍 Iframe window.name:', iframeName);
         
-        // Try to extract result from iframe content (fallback method)
-        var bodyText = iframeDoc.body ? iframeDoc.body.innerText : '';
-        if (bodyText && bodyText.indexOf('KVN_PPE_API_RESULT') >= 0) {
-          console.log('⚡ Trying to extract result from iframe body...');
-          try {
-            // The backend might be rendering result as text instead of sending postMessage
-            var match = bodyText.match(/result\s*=\s*(\{.*?\})\s*;/);
-            if (match && KVN_PPE_POST_PENDING) {
-              var result = JSON.parse(match[1]);
-              console.log('✅ Extracted result from iframe:', result);
-              var pending = KVN_PPE_POST_PENDING;
-              KVN_PPE_POST_PENDING = null;
-              clearTimeout(pending.timer);
-              if (result.ok && pending.ok) {
-                pending.ok(result.data);
-              } else if (pending.fail) {
-                pending.fail(new Error(result.error || 'Unknown error'));
+        if (iframeName && iframeName.indexOf('KVN_PPE_RESULT:') === 0 && KVN_PPE_POST_PENDING) {
+          console.log('✅ Found result in window.name!');
+          var resultJson = iframeName.substring('KVN_PPE_RESULT:'.length);
+          var result = JSON.parse(resultJson);
+          
+          var pending = KVN_PPE_POST_PENDING;
+          KVN_PPE_POST_PENDING = null;
+          clearTimeout(pending.timer);
+          
+          console.log('📦 Extracted result:', result);
+          
+          if (result.ok && pending.ok) {
+            console.log('✅ SUCCESS from window.name! Request ID:', result.data.requestId);
+            pending.ok(result.data);
+          } else if (pending.fail) {
+            pending.fail(new Error(result.error || 'Unknown error'));
+          }
+          return;
+        }
+      } catch (e) {
+        console.warn('⚠️ Cannot read iframe window.name:', e.message);
+      }
+      
+      // Method 2: Try to access iframe content
+      try {
+        var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
+        console.log('📄 Iframe document:', iframeDoc ? 'accessible' : 'blocked');
+        if (iframeDoc) {
+          console.log('📝 Iframe HTML length:', iframeDoc.documentElement.innerHTML.length);
+          console.log('📝 Iframe body text:', iframeDoc.body ? iframeDoc.body.innerText : 'no body');
+          
+          // Try to extract result from iframe content (fallback method)
+          var bodyText = iframeDoc.body ? iframeDoc.body.innerText : '';
+          if (bodyText && KVN_PPE_POST_PENDING) {
+            console.log('⚡ Trying to extract result from iframe body...');
+            try {
+              // Look for JSON in the body
+              var jsonMatch = bodyText.match(/\{[^{}]*"ok"[^{}]*\}/);
+              if (jsonMatch) {
+                var result = JSON.parse(jsonMatch[0]);
+                console.log('✅ Extracted result from iframe body:', result);
+                var pending = KVN_PPE_POST_PENDING;
+                KVN_PPE_POST_PENDING = null;
+                clearTimeout(pending.timer);
+                if (result.ok && pending.ok) {
+                  pending.ok(result.data);
+                } else if (pending.fail) {
+                  pending.fail(new Error(result.error || 'Unknown error'));
+                }
               }
+            } catch (parseError) {
+              console.error('Failed to parse iframe result:', parseError);
             }
-          } catch (parseError) {
-            console.error('Failed to parse iframe result:', parseError);
           }
         }
+      } catch (e) {
+        console.warn('⚠️ Cannot access iframe content (CORS):', e.message);
+        console.log('💡 This is expected for cross-origin iframes. Waiting for postMessage...');
       }
-    } catch (e) {
-      console.warn('⚠️ Cannot access iframe content (CORS):', e.message);
-      console.log('💡 This is expected for cross-origin iframes. Waiting for postMessage...');
-    }
+    }, 500); // Wait a bit for iframe to fully load
   });
   
   document.body.appendChild(KVN_PPE_POST_IFRAME);
