@@ -291,14 +291,29 @@ function ensurePostTransport() {
   KVN_PPE_POST_IFRAME.addEventListener('load', function() {
     console.log('📥 Iframe loaded');
     
-    // Method 1: Try to read window.name (works even with CORS)
-    setTimeout(function() {
+    // Polling method: Check multiple times to ensure we catch the result
+    var pollAttempts = 0;
+    var maxPollAttempts = 20; // Poll for 10 seconds (20 x 500ms)
+    
+    var pollInterval = setInterval(function() {
+      pollAttempts++;
+      console.log('🔍 Polling attempt ' + pollAttempts + '/' + maxPollAttempts);
+      
+      if (!KVN_PPE_POST_PENDING) {
+        console.log('✅ Request already processed, stopping poll');
+        clearInterval(pollInterval);
+        return;
+      }
+      
+      // Method 1: Try to read window.name (works even with CORS)
       try {
         var iframeName = KVN_PPE_POST_IFRAME.contentWindow.name;
-        console.log('🔍 Iframe window.name:', iframeName);
+        console.log('🔍 Iframe window.name:', iframeName ? iframeName.substring(0, 50) + '...' : 'empty');
         
         if (iframeName && iframeName.indexOf('KVN_PPE_RESULT:') === 0 && KVN_PPE_POST_PENDING) {
           console.log('✅ Found result in window.name!');
+          clearInterval(pollInterval);
+          
           var resultJson = iframeName.substring('KVN_PPE_RESULT:'.length);
           var result = JSON.parse(resultJson);
           
@@ -323,29 +338,32 @@ function ensurePostTransport() {
       // Method 2: Try to access iframe content
       try {
         var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
-        console.log('📄 Iframe document:', iframeDoc ? 'accessible' : 'blocked');
-        if (iframeDoc) {
-          console.log('📝 Iframe HTML length:', iframeDoc.documentElement.innerHTML.length);
-          console.log('📝 Iframe body text:', iframeDoc.body ? iframeDoc.body.innerText : 'no body');
+        if (iframeDoc && iframeDoc.body) {
+          var bodyText = iframeDoc.body.innerText || '';
+          console.log('📝 Iframe body text length:', bodyText.length);
           
-          // Try to extract result from iframe content (fallback method)
-          var bodyText = iframeDoc.body ? iframeDoc.body.innerText : '';
           if (bodyText && KVN_PPE_POST_PENDING) {
             console.log('⚡ Trying to extract result from iframe body...');
             try {
               // Look for JSON in the body
-              var jsonMatch = bodyText.match(/\{[^{}]*"ok"[^{}]*\}/);
+              var jsonMatch = bodyText.match(/\{[^{}]*"ok"[^{}]*"requestId"[^{}]*\}/);
               if (jsonMatch) {
+                clearInterval(pollInterval);
+                
                 var result = JSON.parse(jsonMatch[0]);
                 console.log('✅ Extracted result from iframe body:', result);
+                
                 var pending = KVN_PPE_POST_PENDING;
                 KVN_PPE_POST_PENDING = null;
                 clearTimeout(pending.timer);
+                
                 if (result.ok && pending.ok) {
+                  console.log('✅ SUCCESS from iframe body! Request ID:', result.data.requestId);
                   pending.ok(result.data);
                 } else if (pending.fail) {
                   pending.fail(new Error(result.error || 'Unknown error'));
                 }
+                return;
               }
             } catch (parseError) {
               console.error('Failed to parse iframe result:', parseError);
@@ -353,10 +371,15 @@ function ensurePostTransport() {
           }
         }
       } catch (e) {
-        console.warn('⚠️ Cannot access iframe content (CORS):', e.message);
-        console.log('💡 This is expected for cross-origin iframes. Waiting for postMessage...');
+        // CORS expected, continue polling
       }
-    }, 500); // Wait a bit for iframe to fully load
+      
+      // Stop polling after max attempts
+      if (pollAttempts >= maxPollAttempts) {
+        console.warn('⏱️ Polling timeout after ' + (maxPollAttempts * 500 / 1000) + ' seconds');
+        clearInterval(pollInterval);
+      }
+    }, 500); // Poll every 500ms
   });
   
   document.body.appendChild(KVN_PPE_POST_IFRAME);
