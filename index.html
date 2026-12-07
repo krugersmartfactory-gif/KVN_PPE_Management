@@ -286,14 +286,44 @@ function ensurePostTransport() {
   KVN_PPE_POST_FORM.appendChild(payload);
   document.body.appendChild(KVN_PPE_POST_FORM);
   window.addEventListener('message', function(event) {
-    if (!KVN_PPE_POST_PENDING || event.source !== KVN_PPE_POST_IFRAME.contentWindow) return;
+    // Debug logging
+    if (event.data && event.data.type === 'KVN_PPE_API_RESULT') {
+      console.log('Received postMessage from:', event.origin);
+      console.log('Message data:', event.data);
+    }
+    
+    if (!KVN_PPE_POST_PENDING) return;
+    
     var msg = event.data || {};
     if (msg.type !== 'KVN_PPE_API_RESULT') return;
+    
+    // Validate origin is from Google domains (Apps Script responses come from various Google domains)
+    var origin = event.origin || '';
+    var isGoogleOrigin = /^https:\/\/([a-z0-9-]+\.)*google(usercontent)?\.com$/i.test(origin) ||
+                        /^https:\/\/script\.google\.com$/i.test(origin);
+    
+    if (!isGoogleOrigin) {
+      console.warn('Rejected postMessage from non-Google origin:', origin);
+      return;
+    }
+    
+    // The message comes from Google Apps Script via iframe (possibly through redirect)
+    // event.source might be KVN_PPE_POST_IFRAME.contentWindow or a nested window inside it
+    // We validate by message type and origin instead of strict source comparison
+    
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
     clearTimeout(pending.timer);
-    if (msg.result && msg.result.ok) { if (pending.ok) pending.ok(msg.result.data); }
-    else if (pending.fail) pending.fail(new Error(msg.result && msg.result.error ? msg.result.error : 'Gửi yêu cầu thất bại.'));
+    
+    console.log('Processing API result:', msg.result);
+    
+    if (msg.result && msg.result.ok) { 
+      if (pending.ok) pending.ok(msg.result.data); 
+    } else {
+      var errorMsg = msg.result && msg.result.error ? msg.result.error : 'Gửi yêu cầu thất bại.';
+      console.error('API error:', errorMsg);
+      if (pending.fail) pending.fail(new Error(errorMsg));
+    }
   });
 }
 
@@ -306,10 +336,13 @@ function apiPost(action, payload, ok, fail) {
   var input = document.getElementById('kvnPpePostPayload');
   input.value = JSON.stringify(payload || {});
   KVN_PPE_POST_PENDING = {ok:ok, fail:fail, timer:setTimeout(function() {
+    console.warn('Request timeout after 45 seconds');
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
-    if (pending && pending.fail) pending.fail(new Error('Máy chủ không phản hồi. Vui lòng kiểm tra lại kết nối và thử tra cứu mã yêu cầu trước khi gửi lại.'));
-  }, 40000)};
+    if (pending && pending.fail) {
+      pending.fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
+    }
+  }, 45000)};
   KVN_PPE_POST_FORM.submit();
 }
 
@@ -494,7 +527,10 @@ function selectedCatalogRow() {
 
 // ---- SUBMIT REQUEST ----
 function submitRequest() {
-  if (isSubmitting) return;
+  if (isSubmitting) {
+    showMsg('Đang xử lý yêu cầu trước đó. Vui lòng đợi...', true);
+    return;
+  }
   var submitMsg = $('submitMsg');
   submitMsg.classList.add('hidden');
 
@@ -532,6 +568,30 @@ function submitRequest() {
     return;
   }
 
+  // Create request fingerprint for deduplication
+  var requestFingerprint = JSON.stringify({
+    emp: selectedEmployee.employeeId,
+    type: $('requestType').value,
+    cat: categoryValue,
+    code: selected ? selected.code : '',
+    other: otherItem,
+    size: sizeVal,
+    qty: qty,
+    reason: $('reason').value
+  });
+  
+  // Check if this exact request was just submitted (within last 5 minutes)
+  var lastSubmit = sessionStorage.getItem('lastSubmit');
+  var lastFingerprint = sessionStorage.getItem('lastFingerprint');
+  if (lastSubmit && lastFingerprint === requestFingerprint) {
+    var elapsed = Date.now() - Number(lastSubmit);
+    if (elapsed < 300000) { // 5 minutes
+      var remaining = Math.ceil((300000 - elapsed) / 1000);
+      showMsg('Yêu cầu tương tự đã được gửi ' + Math.floor(elapsed/1000) + ' giây trước. Vui lòng đợi ' + remaining + ' giây hoặc tra cứu yêu cầu đã gửi.', true);
+      return;
+    }
+  }
+
   var p = {
     employeeId: selectedEmployee.employeeId,
     requestType: $('requestType').value,
@@ -554,6 +614,14 @@ function submitRequest() {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
+    console.log('Submit success:', r);
+    
+    // Store submission to prevent duplicates
+    sessionStorage.setItem('lastSubmit', String(Date.now()));
+    sessionStorage.setItem('lastFingerprint', requestFingerprint);
+    sessionStorage.setItem('lastRequestId', r.requestId);
+    sessionStorage.setItem('lastAccessCode', r.accessCode);
+    
     $('lookupId').value = r.requestId;
     $('lookupCode').value = r.accessCode;
     clearRequest();
@@ -569,7 +637,9 @@ function submitRequest() {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
-    showMsg(e && e.message ? e.message : String(e), true);
+    console.error('Submit error:', e);
+    var errorMsg = e && e.message ? e.message : String(e);
+    showMsg('Lỗi: ' + errorMsg, true);
   });
 }
 
