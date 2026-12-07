@@ -838,12 +838,33 @@ function clearRequest() {
 function lookupRequest() {
   var id = $('lookupId').value.trim();
   var code = $('lookupCode').value.trim();
+  
+  console.log('🔍 Lookup request:', {id: id, code: code});
+  
   if (!id || !code) {
     alert('Vui lòng nhập Mã yêu cầu và Mã tra cứu.');
     return;
   }
+  
+  // Validate format
+  if (!/^PPE-\d{6}-\d{3}$/.test(id)) {
+    alert('Mã yêu cầu không đúng định dạng.\nVí dụ: PPE-071226-015');
+    return;
+  }
+  
+  if (!/^\d{6}$/.test(code)) {
+    alert('Mã tra cứu phải là 6 chữ số.\nVí dụ: 296665');
+    return;
+  }
+  
+  console.log('📤 Sending lookup request...');
+  
   server('lookupMyRequest', [id, code], function(r) {
+    console.log('✅ Lookup success:', r);
     renderLookupResult(r);
+  }, function(err) {
+    console.error('❌ Lookup failed:', err);
+    alert('Tra cứu thất bại:\n\n' + (err.message || err) + '\n\nVui lòng kiểm tra lại Mã yêu cầu và Mã tra cứu.');
   });
 }
 
