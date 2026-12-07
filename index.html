@@ -461,38 +461,58 @@ function ensurePostTransport() {
 }
 
 function apiPost(action, payload, ok, fail) {
-  console.log('🚀 apiPost called with action:', action);
-  ensurePostTransport();
-  if (KVN_PPE_POST_PENDING) {
-    console.error('❌ Already have a pending request');
-    if (fail) fail(new Error('Đang có yêu cầu khác được xử lý.'));
-    return;
-  }
-  var input = document.getElementById('kvnPpePostPayload');
-  input.value = JSON.stringify(payload || {});
-  console.log('📦 Payload set:', payload);
+  console.log('🚀 apiPost called - Using JSONP instead of iframe POST');
   
-  KVN_PPE_POST_PENDING = {ok:ok, fail:fail, timer:setTimeout(function() {
-    console.warn('⏱️ Request timeout after 45 seconds');
-    console.warn('⚠️ No postMessage received from iframe');
-    var pending = KVN_PPE_POST_PENDING;
-    KVN_PPE_POST_PENDING = null;
-    if (pending && pending.fail) {
-      pending.fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
+  // Generate unique request ID
+  var requestId = 'req_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  console.log('📋 Request ID:', requestId);
+  
+  // Use JSONP with payload in URL (like GET requests)
+  var callback = 'kvnPpeJsonp_' + (++KVN_PPE_JSONP_SEQ);
+  var script = document.createElement('script');
+  var timer = setTimeout(function() {
+    cleanup();
+    console.warn('⏱️ JSONP timeout after 45 seconds');
+    if (fail) fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
+  }, 45000);
+  
+  function cleanup() {
+    clearTimeout(timer);
+    if (script.parentNode) script.parentNode.removeChild(script);
+    try { delete window[callback]; } catch (e) { window[callback] = undefined; }
+  }
+  
+  window[callback] = function(response) {
+    cleanup();
+    console.log('📦 JSONP response received:', response);
+    if (response && response.ok) { 
+      console.log('✅ SUCCESS! Request ID:', response.data.requestId);
+      if (ok) ok(response.data); 
+    } else {
+      var errorMsg = response && response.error ? response.error : 'Lỗi API không xác định.';
+      console.error('❌ API error:', errorMsg);
+      if (fail) fail(new Error(errorMsg));
+      else alert(errorMsg);
     }
-  }, 45000)};
+  };
   
-  console.log('📤 Submitting form to iframe at:', KVN_PPE_API_URL);
-  console.log('🎯 Iframe element:', KVN_PPE_POST_IFRAME);
-  console.log('📋 Form element:', KVN_PPE_POST_FORM);
+  script.onerror = function() {
+    cleanup();
+    console.error('❌ JSONP script load failed');
+    if (fail) fail(new Error('Không thể kết nối Google Apps Script.'));
+  };
   
-  try {
-    KVN_PPE_POST_FORM.submit();
-    console.log('✅ Form submitted successfully');
-  } catch (e) {
-    console.error('❌ Form submit failed:', e);
-    if (fail) fail(e);
-  }
+  // Send via JSONP with payload as parameter
+  var url = KVN_PPE_API_URL + 
+    '?api=1' +
+    '&action=' + encodeURIComponent(action) +
+    '&payload=' + encodeURIComponent(JSON.stringify(payload || {})) +
+    '&callback=' + encodeURIComponent(callback) + 
+    '&_=' + Date.now();
+  
+  console.log('📤 Sending JSONP request to:', url.substring(0, 100) + '...');
+  script.src = url;
+  document.head.appendChild(script);
 }
 
 function esc(v) {
