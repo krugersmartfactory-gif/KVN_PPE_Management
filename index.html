@@ -20,9 +20,6 @@
     .panel,.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:0 3px 12px #163d270b}
     .panel h2{font-size:17px;margin:0 0 14px}
     .muted{color:var(--muted);font-size:12px;line-height:1.5}
-    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
-    .stat span{font-size:12px;color:var(--muted)}
-    .stat strong{display:block;font-size:28px;color:#123b2a;margin-top:7px}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
     label{display:block;font-size:12px;font-weight:700;color:#42534a;margin:12px 0 6px}
     input,select,textarea{width:100%;border:1px solid #d5dfd8;border-radius:9px;padding:11px 12px;font:inherit;font-size:14px;background:#fff;min-height:42px}
@@ -35,11 +32,9 @@
     .notice{padding:11px 13px;border-radius:9px;background:#edf5ef;color:#315d43;font-size:12px;margin:10px 0}
     .notice.error{background:#fdecec;color:#9b2525}
     .hidden{display:none!important}
-    .tablewrap{overflow:auto}
     table{border-collapse:collapse;width:100%;min-width:500px;font-size:12px}
     th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
     th{background:#f3f7f4;color:#53645a;text-transform:uppercase;font-size:10px}
-    .empty{padding:24px;text-align:center;color:var(--muted);font-size:13px}
     .suggest{border:1px solid var(--line);border-radius:12px;margin-top:4px;background:#fff;max-height:360px;overflow:auto;box-shadow:0 8px 22px #163d2714;position:relative;z-index:100}
     .suggest button{width:100%;border:0;border-bottom:1px solid #edf1ee;background:#fff;text-align:left;padding:13px 16px;cursor:pointer;display:block}
     .suggest button:last-child{border-bottom:0}
@@ -58,9 +53,6 @@
     .status-badge.rejected{background:#fdecec;color:#9b2525}
     @media(max-width:760px){
       .wrap{margin:12px auto;padding:0 11px}
-      .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      .stat{padding:13px}
-      .stat strong{font-size:24px}
       .grid{grid-template-columns:1fr}
       .panel{padding:14px}
       h1{font-size:16px}
@@ -72,12 +64,10 @@
     @media(max-width:600px){
       html,body{width:100%;min-width:0;overflow-x:hidden}
       header{padding:14px 13px;align-items:flex-start}
-      header>div:last-child{max-width:115px;line-height:1.4}
       .brand{gap:9px}.logo{width:42px;height:42px;flex-basis:42px;font-size:22px}
       h1{font-size:15px}.wrap{width:100%;max-width:none;margin:9px auto;padding:0 9px}
       nav{gap:6px}.nav{font-size:13px;padding:11px 12px}
       .panel{padding:13px;border-radius:12px}
-      .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
       input,select,textarea{width:100%;min-height:46px;font-size:16px}
       .btn{min-height:46px}.actions{gap:8px}
       .result-box{overflow-wrap:anywhere}
@@ -111,7 +101,7 @@
       <div class="grid">
         <div>
           <label for="empSearch">Mã nhân viên / Họ tên *</label>
-          <input id="empSearch" autocomplete="off" placeholder="Nhập mã hoặc tên nhân viên (ít nhất 3 ký tự)">
+          <input id="empSearch" autocomplete="off" placeholder="Nhập mã hoặc tên nhân viên">
           <div id="suggestions" class="suggest hidden"></div>
         </div>
         <div>
@@ -183,32 +173,28 @@
   <!-- SECTION: Tra cứu -->
   <section id="mine" class="hidden">
     <div class="panel">
-      <h2>Tra cứu yêu cầu của tôi</h2>
-      <div class="notice">Nhập Mã yêu cầu và Mã tra cứu 6 chữ số được cấp sau khi gửi đăng ký.</div>
+      <h2>Tra cứu yêu cầu PPE của tôi</h2>
+      <div class="notice">Nhập <strong>Mã nhân viên</strong> để xem toàn bộ lịch sử yêu cầu PPE.</div>
+      <div id="lookupMsg" class="notice hidden"></div>
       <div class="grid">
         <div>
-          <label for="lookupId">Mã yêu cầu</label>
-          <input id="lookupId" placeholder="Ví dụ: PPE-010126-001">
+          <label for="lookupEmpId">Mã nhân viên *</label>
+          <input id="lookupEmpId" placeholder="Ví dụ: KVN1606" autocomplete="off" oninput="onLookupEmpInput()">
+          <div id="lookupSuggestions" class="suggest hidden"></div>
         </div>
-        <div>
-          <label for="lookupCode">Mã tra cứu (6 chữ số)</label>
-          <input id="lookupCode" inputmode="numeric" maxlength="6" placeholder="Nhập 6 chữ số">
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn" id="lookupBtn" onclick="lookupByEmp()" style="width:100%">🔍 Tra cứu</button>
         </div>
-      </div>
-      <div class="actions">
-        <button class="btn" onclick="lookupRequest()">🔍 Tra cứu</button>
       </div>
       <div id="lookupResult"></div>
     </div>
   </section>
-
-
 </div>
 
 <script>
 // ============================================================
-// KVN PPE Management – Employee Portal
-// PORTAL_MODE = 'employee' – Public access, no login required
+// KVN PPE Management – Employee Portal v2.0
+// Transport: JSONP only (no iframe/postMessage)
 // ============================================================
 
 var selectedEmployee = null;
@@ -216,316 +202,80 @@ var ppeCatalog = [];
 var catalogGroups = {};
 var allEmployees = [];
 var isSubmitting = false;
+var pages = ['new','mine'];
 
-var pages = ['new', 'mine'];
+function $(id){ return document.getElementById(id); }
 
-function $(id) { return document.getElementById(id); }
-
-// GitHub Pages cannot call google.script.run. Use Apps Script JSONP for reads
-// and a hidden iframe form POST for the public request submission.
 var KVN_PPE_API_URL = 'https://script.google.com/macros/s/AKfycbzUJM8iYKwAKbYm9ZrotOOLhU5glFcKwkhBFzP01u2RCt4UiAakVtUIs8_aUMysU_GU/exec';
 var KVN_PPE_JSONP_SEQ = 0;
-var KVN_PPE_POST_IFRAME = null;
-var KVN_PPE_POST_FORM = null;
-var KVN_PPE_POST_PENDING = null;
 
-function server(fn, args, ok, fail) {
-  args = args || [];
-  if (fn === 'submitPublicRequest') {
-    apiPost(fn, args[0] || {}, ok, fail);
-    return;
-  }
-  apiGet(fn, args, ok, fail);
-}
+// ---- CORE API ----
+// All requests (GET and POST) use JSONP to avoid CORS issues with Google Apps Script
 
-function apiGet(action, args, ok, fail) {
-  var callback = 'kvnPpeJsonp_' + (++KVN_PPE_JSONP_SEQ);
+function apiCall(params, ok, fail, timeoutMs) {
+  var callback = 'kvnCb_' + (++KVN_PPE_JSONP_SEQ) + '_' + Date.now();
   var script = document.createElement('script');
+  var done = false;
+
   var timer = setTimeout(function() {
+    if (done) return;
+    done = true;
     cleanup();
     if (fail) fail(new Error('Kết nối máy chủ quá thời gian. Vui lòng thử lại.'));
-  }, 25000);
+  }, timeoutMs || 30000);
+
   function cleanup() {
     clearTimeout(timer);
     if (script.parentNode) script.parentNode.removeChild(script);
-    try { delete window[callback]; } catch (e) { window[callback] = undefined; }
+    try { delete window[callback]; } catch(e) { window[callback] = undefined; }
   }
-  window[callback] = function(response) {
+
+  window[callback] = function(res) {
+    if (done) return;
+    done = true;
     cleanup();
-    if (response && response.ok) { if (ok) ok(response.data); }
-    else if (fail) fail(new Error(response && response.error ? response.error : 'Lỗi API không xác định.'));
-    else alert(response && response.error ? response.error : 'Lỗi API không xác định.');
+    if (res && res.ok) {
+      if (ok) ok(res.data);
+    } else {
+      var msg = res && res.error ? res.error : 'Lỗi không xác định từ máy chủ.';
+      if (fail) fail(new Error(msg));
+      else alert(msg);
+    }
   };
+
   script.onerror = function() {
+    if (done) return;
+    done = true;
     cleanup();
     if (fail) fail(new Error('Không thể kết nối Google Apps Script.'));
   };
-  script.src = KVN_PPE_API_URL + '?api=1&action=' + encodeURIComponent(action) +
-    '&args=' + encodeURIComponent(JSON.stringify(args || [])) +
-    '&callback=' + encodeURIComponent(callback) + '&_=' + Date.now();
-  document.head.appendChild(script);
-}
 
-function ensurePostTransport() {
-  if (KVN_PPE_POST_IFRAME && KVN_PPE_POST_FORM) {
-    console.log('✅ Post transport already initialized');
-    return;
-  }
-  
-  console.log('🔧 Initializing post transport...');
-  
-  KVN_PPE_POST_IFRAME = document.createElement('iframe');
-  KVN_PPE_POST_IFRAME.name = 'kvnPpePostFrame';
-  KVN_PPE_POST_IFRAME.id = 'kvnPpePostFrame';
-  // TEMPORARY: Make iframe visible for debugging
-  KVN_PPE_POST_IFRAME.style.position = 'fixed';
-  KVN_PPE_POST_IFRAME.style.bottom = '10px';
-  KVN_PPE_POST_IFRAME.style.right = '10px';
-  KVN_PPE_POST_IFRAME.style.width = '400px';
-  KVN_PPE_POST_IFRAME.style.height = '300px';
-  KVN_PPE_POST_IFRAME.style.border = '2px solid red';
-  KVN_PPE_POST_IFRAME.style.background = 'white';
-  KVN_PPE_POST_IFRAME.style.zIndex = '9999';
-  
-  // Monitor iframe load
-  KVN_PPE_POST_IFRAME.addEventListener('load', function() {
-    console.log('📥 Iframe loaded');
-    
-    // Polling method: Check multiple times to ensure we catch the result
-    var pollAttempts = 0;
-    var maxPollAttempts = 20; // Poll for 10 seconds (20 x 500ms)
-    
-    var pollInterval = setInterval(function() {
-      pollAttempts++;
-      console.log('🔍 Polling attempt ' + pollAttempts + '/' + maxPollAttempts);
-      
-      if (!KVN_PPE_POST_PENDING) {
-        console.log('✅ Request already processed, stopping poll');
-        clearInterval(pollInterval);
-        return;
-      }
-      
-      // Method 1: Try to read window.name (works even with CORS)
-      try {
-        var iframeName = KVN_PPE_POST_IFRAME.contentWindow.name;
-        console.log('🔍 Iframe window.name:', iframeName ? iframeName.substring(0, 50) + '...' : 'empty');
-        
-        if (iframeName && iframeName.indexOf('KVN_PPE_RESULT:') === 0 && KVN_PPE_POST_PENDING) {
-          console.log('✅ Found result in window.name!');
-          clearInterval(pollInterval);
-          
-          var resultJson = iframeName.substring('KVN_PPE_RESULT:'.length);
-          var result = JSON.parse(resultJson);
-          
-          var pending = KVN_PPE_POST_PENDING;
-          KVN_PPE_POST_PENDING = null;
-          clearTimeout(pending.timer);
-          
-          console.log('📦 Extracted result:', result);
-          
-          if (result.ok && pending.ok) {
-            console.log('✅ SUCCESS from window.name! Request ID:', result.data.requestId);
-            pending.ok(result.data);
-          } else if (pending.fail) {
-            pending.fail(new Error(result.error || 'Unknown error'));
-          }
-          return;
-        }
-      } catch (e) {
-        console.warn('⚠️ Cannot read iframe window.name:', e.message);
-      }
-      
-      // Method 2: Try to access iframe content
-      try {
-        var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
-        if (iframeDoc && iframeDoc.body) {
-          var bodyText = iframeDoc.body.innerText || '';
-          console.log('📝 Iframe body text length:', bodyText.length);
-          
-          if (bodyText && KVN_PPE_POST_PENDING) {
-            console.log('⚡ Trying to extract result from iframe body...');
-            try {
-              // Look for JSON in the body
-              var jsonMatch = bodyText.match(/\{[^{}]*"ok"[^{}]*"requestId"[^{}]*\}/);
-              if (jsonMatch) {
-                clearInterval(pollInterval);
-                
-                var result = JSON.parse(jsonMatch[0]);
-                console.log('✅ Extracted result from iframe body:', result);
-                
-                var pending = KVN_PPE_POST_PENDING;
-                KVN_PPE_POST_PENDING = null;
-                clearTimeout(pending.timer);
-                
-                if (result.ok && pending.ok) {
-                  console.log('✅ SUCCESS from iframe body! Request ID:', result.data.requestId);
-                  pending.ok(result.data);
-                } else if (pending.fail) {
-                  pending.fail(new Error(result.error || 'Unknown error'));
-                }
-                return;
-              }
-            } catch (parseError) {
-              console.error('Failed to parse iframe result:', parseError);
-            }
-          }
-        }
-      } catch (e) {
-        // CORS expected, continue polling
-      }
-      
-      // Stop polling after max attempts
-      if (pollAttempts >= maxPollAttempts) {
-        console.warn('⏱️ Polling timeout after ' + (maxPollAttempts * 500 / 1000) + ' seconds');
-        clearInterval(pollInterval);
-      }
-    }, 500); // Poll every 500ms
+  var url = KVN_PPE_API_URL + '?api=1&callback=' + encodeURIComponent(callback) + '&_=' + Date.now();
+  Object.keys(params).forEach(function(k) {
+    url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
   });
-  
-  document.body.appendChild(KVN_PPE_POST_IFRAME);
-  console.log('✅ Iframe created and appended');
-  
-  KVN_PPE_POST_FORM = document.createElement('form');
-  KVN_PPE_POST_FORM.method = 'POST';
-  KVN_PPE_POST_FORM.action = KVN_PPE_API_URL;
-  KVN_PPE_POST_FORM.target = KVN_PPE_POST_IFRAME.name;
-  KVN_PPE_POST_FORM.style.display = 'none';
-  [['api','1'],['action','submitPublicRequest']].forEach(function(pair) {
-    var input = document.createElement('input'); input.type = 'hidden'; input.name = pair[0]; input.value = pair[1];
-    KVN_PPE_POST_FORM.appendChild(input);
-  });
-  var payload = document.createElement('input'); payload.type = 'hidden'; payload.name = 'payload'; payload.id = 'kvnPpePostPayload';
-  KVN_PPE_POST_FORM.appendChild(payload);
-  document.body.appendChild(KVN_PPE_POST_FORM);
-  console.log('✅ Form created and appended');
-  
-  window.addEventListener('message', function(event) {
-    // ENHANCED DEBUG: Log ALL postMessage events from ANY source
-    console.log('🔔 postMessage received:', {
-      origin: event.origin,
-      source: event.source === window ? 'window' : 
-              event.source === KVN_PPE_POST_IFRAME ? 'iframe-element' :
-              event.source === (KVN_PPE_POST_IFRAME ? KVN_PPE_POST_IFRAME.contentWindow : null) ? 'iframe-contentWindow' : 'other',
-      type: event.data ? event.data.type : 'unknown',
-      hasPending: !!KVN_PPE_POST_PENDING,
-      fullData: event.data
-    });
-    
-    if (!KVN_PPE_POST_PENDING) {
-      console.log('⚠️ No pending request, ignoring');
-      return;
-    }
-    
-    var msg = event.data || {};
-    
-    // Check if this is our message type
-    if (msg.type !== 'KVN_PPE_API_RESULT') {
-      console.log('⚠️ Wrong message type:', msg.type);
-      return;
-    }
-    
-    console.log('✅ Correct message type! Processing...');
-    
-    // Accept the message - no origin validation
-    var pending = KVN_PPE_POST_PENDING;
-    KVN_PPE_POST_PENDING = null;
-    clearTimeout(pending.timer);
-    
-    console.log('📦 API result:', msg.result);
-    
-    if (msg.result && msg.result.ok) { 
-      console.log('✅ SUCCESS! Request ID:', msg.result.data ? msg.result.data.requestId : 'unknown');
-      if (pending.ok) pending.ok(msg.result.data); 
-    } else {
-      var errorMsg = msg.result && msg.result.error ? msg.result.error : 'Gửi yêu cầu thất bại.';
-      console.error('❌ API error:', errorMsg);
-      if (pending.fail) pending.fail(new Error(errorMsg));
-    }
-  }, true); // Use capture phase to catch ALL messages
-  
-  console.log('✅ Message listener registered');
-  
-  // TEST: Send a test postMessage to verify the listener works
-  setTimeout(function() {
-    console.log('🧪 Testing postMessage mechanism...');
-    try {
-      window.postMessage({
-        type: 'TEST_MESSAGE',
-        test: true
-      }, '*');
-      console.log('✅ Test message sent');
-    } catch (e) {
-      console.error('❌ Test message failed:', e);
-    }
-  }, 1000);
-}
 
-function apiPost(action, payload, ok, fail) {
-  console.log('🚀 apiPost called - Using JSONP instead of iframe POST');
-  
-  // Generate unique request ID
-  var requestId = 'req_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-  console.log('📋 Request ID:', requestId);
-  
-  // Use JSONP with payload in URL (like GET requests)
-  var callback = 'kvnPpeJsonp_' + (++KVN_PPE_JSONP_SEQ);
-  var script = document.createElement('script');
-  var timer = setTimeout(function() {
-    cleanup();
-    console.warn('⏱️ JSONP timeout after 45 seconds');
-    if (fail) fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
-  }, 45000);
-  
-  function cleanup() {
-    clearTimeout(timer);
-    if (script.parentNode) script.parentNode.removeChild(script);
-    try { delete window[callback]; } catch (e) { window[callback] = undefined; }
-  }
-  
-  window[callback] = function(response) {
-    cleanup();
-    console.log('📦 JSONP response received:', response);
-    if (response && response.ok) { 
-      console.log('✅ SUCCESS! Request ID:', response.data.requestId);
-      if (ok) ok(response.data); 
-    } else {
-      var errorMsg = response && response.error ? response.error : 'Lỗi API không xác định.';
-      console.error('❌ API error:', errorMsg);
-      if (fail) fail(new Error(errorMsg));
-      else alert(errorMsg);
-    }
-  };
-  
-  script.onerror = function() {
-    cleanup();
-    console.error('❌ JSONP script load failed');
-    if (fail) fail(new Error('Không thể kết nối Google Apps Script.'));
-  };
-  
-  // Send via JSONP with payload as parameter
-  var url = KVN_PPE_API_URL + 
-    '?api=1' +
-    '&action=' + encodeURIComponent(action) +
-    '&payload=' + encodeURIComponent(JSON.stringify(payload || {})) +
-    '&callback=' + encodeURIComponent(callback) + 
-    '&_=' + Date.now();
-  
-  console.log('📤 Sending JSONP request to:', url.substring(0, 100) + '...');
   script.src = url;
   document.head.appendChild(script);
 }
 
-function esc(v) {
-  return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
-    var m = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
-    return m[c];
-  });
+function server(fn, args, ok, fail) {
+  if (fn === 'submitPublicRequest') {
+    // POST via JSONP: payload in query string
+    apiCall({
+      action: 'submitPublicRequest',
+      payload: JSON.stringify(args[0] || {})
+    }, ok, fail, 60000);
+  } else {
+    // Standard GET via JSONP
+    apiCall({
+      action: fn,
+      args: JSON.stringify(args || [])
+    }, ok, fail, 25000);
+  }
 }
 
-function js(v) {
-  return String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-}
-
+// ---- PAGE NAVIGATION ----
 function showPage(page) {
   pages.forEach(function(p) {
     var el = $(p);
@@ -536,49 +286,38 @@ function showPage(page) {
   });
 }
 
-// Nav click handlers
 document.querySelectorAll('.nav').forEach(function(b) {
-  b.addEventListener('click', function() { showPage(b.dataset.page); });
+  b.addEventListener('click', function(){ showPage(b.dataset.page); });
 });
 
-// ---- LOAD ALL EMPLOYEES INTO CACHE ----
+// ---- LOAD EMPLOYEES ----
 function loadAllEmployees() {
   server('getAllPublicEmployees', [], function(rows) {
     allEmployees = rows || [];
     console.log('Loaded ' + allEmployees.length + ' employees into cache');
   }, function(e) {
     console.error('Failed to load employees:', e);
-    allEmployees = [];
     showMsg('Không tải được danh sách nhân viên: ' + (e.message || e), true);
   });
 }
 
-// ---- EMPLOYEE AUTOCOMPLETE WITH FULL LIST ----
+// ---- EMPLOYEE AUTOCOMPLETE ----
 $('empSearch').addEventListener('input', function() {
   selectedEmployee = null;
   $('empName').value = '';
   $('empDept').value = '';
   var q = $('empSearch').value.trim().toLowerCase();
-  
-  if (q.length === 0) {
-    renderSuggestions(allEmployees);
-    return;
-  }
-  
+  if (!q) { $('suggestions').classList.add('hidden'); return; }
   var filtered = allEmployees.filter(function(e) {
-    var id = String(e.employeeId || '').toLowerCase();
-    var name = String(e.name || '').toLowerCase();
-    var dept = String(e.department || '').toLowerCase();
-    return id.indexOf(q) >= 0 || name.indexOf(q) >= 0 || dept.indexOf(q) >= 0;
+    return String(e.employeeId||'').toLowerCase().indexOf(q) >= 0 ||
+           String(e.name||'').toLowerCase().indexOf(q) >= 0 ||
+           String(e.department||'').toLowerCase().indexOf(q) >= 0;
   });
-  
   renderSuggestions(filtered);
 });
 
 $('empSearch').addEventListener('focus', function() {
-  if (allEmployees.length > 0 && $('empSearch').value.trim() === '') {
-    renderSuggestions(allEmployees);
-  }
+  if (allEmployees.length > 0 && !$('empSearch').value.trim()) renderSuggestions(allEmployees);
 });
 
 $('empSearch').addEventListener('keydown', function(e) {
@@ -586,9 +325,8 @@ $('empSearch').addEventListener('keydown', function(e) {
 });
 
 document.addEventListener('click', function(e) {
-  if (!e.target.closest('#empSearch') && !e.target.closest('#suggestions')) {
+  if (!e.target.closest('#empSearch') && !e.target.closest('#suggestions'))
     $('suggestions').classList.add('hidden');
-  }
 });
 
 function renderSuggestions(rows) {
@@ -609,9 +347,7 @@ function renderSuggestions(rows) {
   box.innerHTML = html;
   box.classList.remove('hidden');
   box.querySelectorAll('button').forEach(function(b) {
-    b.addEventListener('click', function() {
-      chooseEmployee(rows[Number(b.dataset.i)]);
-    });
+    b.addEventListener('click', function() { chooseEmployee(rows[Number(b.dataset.i)]); });
   });
 }
 
@@ -629,11 +365,11 @@ function loadPublicCatalog() {
     ppeCatalog = rows || [];
     catalogGroups = {};
     ppeCatalog.forEach(function(r) {
-      var key = String(r.category || '') + '||' + String(r.item || '');
+      var key = String(r.category||'') + '||' + String(r.item||'');
       if (!catalogGroups[key]) catalogGroups[key] = [];
       catalogGroups[key].push(r);
     });
-    var keys = Object.keys(catalogGroups).sort(function(a, b) { return a.localeCompare(b); });
+    var keys = Object.keys(catalogGroups).sort(function(a,b){ return a.localeCompare(b); });
     var html = '<option value="">-- Chọn mặt hàng bảo hộ --</option>';
     keys.forEach(function(k) {
       var f = catalogGroups[k][0];
@@ -646,10 +382,10 @@ function loadPublicCatalog() {
 }
 
 function categoryForCatalogItem(item) {
-  var code = String(item.code || '').toUpperCase();
-  var cat = String(item.category || '').toLowerCase();
-  var s = (String(item.item || '') + ' ' + code).toLowerCase();
-  if (code.indexOf('UNI-') === 0 || cat.indexOf('uni') >= 0 || cat.indexOf('dong phuc') >= 0) return 'Uniform';
+  var code = String(item.code||'').toUpperCase();
+  var cat  = String(item.category||'').toLowerCase();
+  var s    = (String(item.item||'') + ' ' + code).toLowerCase();
+  if (code.indexOf('UNI-') === 0 || cat.indexOf('uni') >= 0) return 'Uniform';
   if (/shoe|gi[aà]y/.test(s) || code.indexOf('PPE-GY-') === 0) return 'Safety Shoes';
   if (/helmet|n[oó]n b[aả]o h[oộ]/.test(s) || code.indexOf('PPE-NB-') === 0) return 'Safety Helmet';
   if (/uniform|[aá]o|jacket|polo/.test(s) || /^PPE-(AK|PQ|GL)-/.test(code)) return 'Uniform';
@@ -659,26 +395,15 @@ function categoryForCatalogItem(item) {
 function updateCatalogSizes() {
   var key = $('catalogItem').value;
   var other = key === '__OTHER__';
-  var catEl = document.querySelector('#category') || null;
-  var inferredCat = 'Other';
-  if (!other && key && catalogGroups[key]) {
-    inferredCat = categoryForCatalogItem(catalogGroups[key][0]);
-  }
-  if (catEl) catEl.value = other ? 'Other' : inferredCat;
   $('otherWrap').classList.toggle('hidden', !other);
   $('sizeWrap').classList.toggle('hidden', other || !key);
   if (other) {
     $('size').innerHTML = '<option value="N/A">N/A</option>';
-    $('size').value = 'N/A';
     if ($('otherItem')) $('otherItem').value = '';
     return;
   }
   var rows = catalogGroups[key] || [];
-  var sizeHtml = '';
-  rows.forEach(function(r) {
-    sizeHtml += '<option value="' + esc(r.size) + '">' + esc(r.size) + '</option>';
-  });
-  $('size').innerHTML = sizeHtml;
+  $('size').innerHTML = rows.map(function(r){ return '<option value="'+esc(r.size)+'">'+esc(r.size)+'</option>'; }).join('');
 }
 
 $('catalogItem').addEventListener('change', updateCatalogSizes);
@@ -686,91 +411,54 @@ $('catalogItem').addEventListener('change', updateCatalogSizes);
 function selectedCatalogRow() {
   var key = $('catalogItem').value;
   if (!key || key === '__OTHER__') return null;
-  var rows = catalogGroups[key] || [];
   var sizeVal = $('size').value;
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i].size) === String(sizeVal)) return rows[i];
-  }
-  return null;
+  return (catalogGroups[key]||[]).find(function(r){ return String(r.size) === String(sizeVal); }) || null;
 }
 
 // ---- SUBMIT REQUEST ----
 function submitRequest() {
-  if (isSubmitting) {
-    showMsg('Đang xử lý yêu cầu trước đó. Vui lòng đợi...', true);
-    return;
-  }
-  var submitMsg = $('submitMsg');
-  submitMsg.classList.add('hidden');
+  if (isSubmitting) { showMsg('Đang xử lý yêu cầu trước đó. Vui lòng đợi...', true); return; }
+  $('submitMsg').classList.add('hidden');
 
-  if (!selectedEmployee) {
-    showMsg('Vui lòng chọn nhân viên từ danh sách gợi ý.', true);
-    $('empSearch').focus();
-    return;
-  }
+  if (!selectedEmployee) { showMsg('Vui lòng chọn nhân viên từ danh sách gợi ý.', true); $('empSearch').focus(); return; }
+
   var catKey = $('catalogItem').value;
-  if (!catKey) {
-    showMsg('Vui lòng chọn mặt hàng bảo hộ.', true);
-    return;
-  }
+  if (!catKey) { showMsg('Vui lòng chọn mặt hàng bảo hộ.', true); return; }
 
-  var isOther = catKey === '__OTHER__';
+  var isOther  = catKey === '__OTHER__';
   var selected = selectedCatalogRow();
-  var catEl = document.querySelector('#category');
-  var categoryValue = isOther ? 'Other' : (catEl ? catEl.value : (selected ? categoryForCatalogItem(selected) : 'Other'));
-
+  var catValue = isOther ? 'Other' : (selected ? categoryForCatalogItem(selected) : 'Other');
   var otherItem = $('otherItem') ? $('otherItem').value.trim() : '';
-  if (isOther && !otherItem) {
-    showMsg('Vui lòng nhập tên vật dụng khác.', true);
-    return;
-  }
+  if (isOther && !otherItem) { showMsg('Vui lòng nhập tên vật dụng khác.', true); return; }
 
   var sizeVal = isOther ? 'N/A' : $('size').value;
-  if (!isOther && !sizeVal) {
-    showMsg('Vui lòng chọn kích cỡ.', true);
-    return;
-  }
+  if (!isOther && !sizeVal) { showMsg('Vui lòng chọn kích cỡ.', true); return; }
 
   var qty = Number($('quantity').value);
-  if (!qty || qty < 1 || qty > 100) {
-    showMsg('Số lượng phải từ 1 đến 100.', true);
-    return;
-  }
+  if (!qty || qty < 1 || qty > 100) { showMsg('Số lượng phải từ 1 đến 100.', true); return; }
 
-  // Create request fingerprint for deduplication
-  var requestFingerprint = JSON.stringify({
-    emp: selectedEmployee.employeeId,
-    type: $('requestType').value,
-    cat: categoryValue,
-    code: selected ? selected.code : '',
-    other: otherItem,
-    size: sizeVal,
-    qty: qty,
-    reason: $('reason').value
-  });
-  
-  // Check if this exact request was just submitted (within last 5 minutes)
+  // Chống gửi trùng trong 5 phút
+  var fp = JSON.stringify({ emp: selectedEmployee.employeeId, type: $('requestType').value, cat: catValue, code: selected ? selected.code : '', other: otherItem, size: sizeVal, qty: qty, reason: $('reason').value });
   var lastSubmit = sessionStorage.getItem('lastSubmit');
-  var lastFingerprint = sessionStorage.getItem('lastFingerprint');
-  if (lastSubmit && lastFingerprint === requestFingerprint) {
+  var lastFp     = sessionStorage.getItem('lastFp');
+  if (lastSubmit && lastFp === fp) {
     var elapsed = Date.now() - Number(lastSubmit);
-    if (elapsed < 300000) { // 5 minutes
-      var remaining = Math.ceil((300000 - elapsed) / 1000);
-      showMsg('Yêu cầu tương tự đã được gửi ' + Math.floor(elapsed/1000) + ' giây trước. Vui lòng đợi ' + remaining + ' giây hoặc tra cứu yêu cầu đã gửi.', true);
+    if (elapsed < 300000) {
+      showMsg('Yêu cầu tương tự đã được gửi ' + Math.floor(elapsed/1000) + ' giây trước. Vui lòng đợi hoặc tra cứu mã yêu cầu đã gửi.', true);
       return;
     }
   }
 
   var p = {
-    employeeId: selectedEmployee.employeeId,
-    requestType: $('requestType').value,
-    category: categoryValue,
-    itemCode: selected ? selected.code : '',
-    otherItem: otherItem,
-    size: sizeVal,
-    quantity: qty,
-    reason: $('reason').value,
-    description: $('description').value,
+    employeeId:   selectedEmployee.employeeId,
+    requestType:  $('requestType').value,
+    category:     catValue,
+    itemCode:     selected ? selected.code : '',
+    otherItem:    otherItem,
+    size:         sizeVal,
+    quantity:     qty,
+    reason:       $('reason').value,
+    description:  $('description').value,
     requestRemarks: $('requestRemarks').value
   };
 
@@ -783,32 +471,26 @@ function submitRequest() {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
-    console.log('✅ Submit success:', r);
-    
-    // Store submission to prevent duplicates
+
+    // Lưu để chống duplicate
     sessionStorage.setItem('lastSubmit', String(Date.now()));
-    sessionStorage.setItem('lastFingerprint', requestFingerprint);
+    sessionStorage.setItem('lastFp', fp);
     sessionStorage.setItem('lastRequestId', r.requestId);
     sessionStorage.setItem('lastAccessCode', r.accessCode);
-    
-    $('lookupId').value = r.requestId;
-    $('lookupCode').value = r.accessCode;
+
+    // Hiển thị kết quả - tra cứu ngay theo Employee ID
+    $('lookupEmpId').value = selectedEmployee.employeeId;
     clearRequest();
     showPage('mine');
-    renderLookupResult(r);
-    alert(
-      'Gửi yêu cầu thành công!\n\n' +
-      'Mã yêu cầu: ' + r.requestId + '\n' +
-      'Mã tra cứu: ' + r.accessCode + '\n\n' +
-      'Vui lòng lưu lại hai mã này để tra cứu trạng thái sau.'
-    );
+    server('lookupByEmployeeId', [selectedEmployee.employeeId], function(data) {
+      renderEmployeeRequests(data);
+    }, function() {});
+    alert('✅ Gửi yêu cầu thành công!\n\nMã yêu cầu: ' + r.requestId + '\nMã tra cứu: ' + r.accessCode + '\n\nVui lòng lưu lại để đối chiếu khi cần.');
   }, function(e) {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
-    console.error('❌ Submit error:', e);
-    var errorMsg = e && e.message ? e.message : String(e);
-    showMsg('Lỗi: ' + errorMsg, true);
+    showMsg('❌ Lỗi: ' + (e && e.message ? e.message : String(e)), true);
   });
 }
 
@@ -822,101 +504,162 @@ function showMsg(msg, isError) {
 
 function clearRequest() {
   selectedEmployee = null;
-  $('empSearch').value = '';
-  $('empName').value = '';
-  $('empDept').value = '';
-  $('quantity').value = 1;
-  $('description').value = '';
-  $('requestRemarks').value = '';
+  ['empSearch','empName','empDept','description','requestRemarks'].forEach(function(id){ $(id).value = ''; });
   if ($('otherItem')) $('otherItem').value = '';
+  $('quantity').value = 1;
   $('catalogItem').value = '';
   updateCatalogSizes();
   $('submitMsg').classList.add('hidden');
 }
 
-// ---- LOOKUP REQUEST ----
-function lookupRequest() {
-  var id = $('lookupId').value.trim();
-  var code = $('lookupCode').value.trim();
-  
-  console.log('🔍 Lookup request:', {id: id, code: code});
-  console.log('📏 Length check:', {idLength: id.length, codeLength: code.length});
-  console.log('🔤 Character codes:', {
-    idChars: id.split('').map(c => c.charCodeAt(0)),
-    codeChars: code.split('').map(c => c.charCodeAt(0))
-  });
-  
-  if (!id || !code) {
-    console.error('❌ Empty fields detected');
-    alert('Vui lòng nhập Mã yêu cầu và Mã tra cứu.');
-    return;
-  }
-  
-  // More lenient validation - just check basic structure
-  if (id.length < 10) {
-    console.error('❌ Request ID too short:', id);
-    alert('Mã yêu cầu không hợp lệ.\nVí dụ đúng: PPE-071226-015');
-    return;
-  }
-  
-  if (code.length !== 6 || !/^\d+$/.test(code)) {
-    console.error('❌ Access code invalid:', code);
-    alert('Mã tra cứu phải là 6 chữ số.\nVí dụ: 581939');
-    return;
-  }
-  
-  console.log('✅ Validation passed');
-  console.log('📤 Sending lookup request...');
-  
-  server('lookupMyRequest', [id, code], function(r) {
-    console.log('✅ Lookup success:', r);
-    renderLookupResult(r);
-  }, function(err) {
-    console.error('❌ Lookup failed:', err);
-    alert('Tra cứu thất bại:\n\n' + (err.message || err) + '\n\nVui lòng kiểm tra lại Mã yêu cầu và Mã tra cứu.');
+// ---- LOOKUP BY EMPLOYEE ID ----
+function onLookupEmpInput() {
+  var q = $('lookupEmpId').value.trim().toLowerCase();
+  var box = $('lookupSuggestions');
+  if (!q) { box.classList.add('hidden'); return; }
+  var filtered = allEmployees.filter(function(e) {
+    return String(e.employeeId||'').toLowerCase().indexOf(q) >= 0 ||
+           String(e.name||'').toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 8);
+  if (!filtered.length) { box.classList.add('hidden'); return; }
+  box.innerHTML = filtered.map(function(e, i) {
+    return '<button type="button" data-eid="' + esc(e.employeeId) + '">' +
+           '<b>' + esc(e.employeeId) + ' — ' + esc(e.name) + '</b>' +
+           '<small>' + esc(e.department||'') + '</small></button>';
+  }).join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('button').forEach(function(b) {
+    b.addEventListener('click', function() {
+      $('lookupEmpId').value = b.dataset.eid;
+      box.classList.add('hidden');
+      lookupByEmp();
+    });
   });
 }
 
-function renderLookupResult(r) {
-  var statusClass = 'status-badge';
-  var os = String(r.overallStatus || '').toLowerCase();
-  if (os.indexOf('pending') >= 0) statusClass += ' pending';
-  else if (os.indexOf('issue') >= 0 || os.indexOf('complet') >= 0) statusClass += ' issued';
-  else if (os.indexOf('reject') >= 0) statusClass += ' rejected';
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('#lookupEmpId') && !e.target.closest('#lookupSuggestions'))
+    $('lookupSuggestions') && $('lookupSuggestions').classList.add('hidden');
+});
+
+function lookupByEmp() {
+  var eid = $('lookupEmpId').value.trim();
+  $('lookupResult').innerHTML = '';
+  var msgEl = $('lookupMsg');
+  msgEl.classList.add('hidden');
+
+  if (!eid) {
+    msgEl.textContent = 'Vui lòng nhập Mã nhân viên.';
+    msgEl.className = 'notice error';
+    msgEl.classList.remove('hidden');
+    $('lookupEmpId').focus();
+    return;
+  }
+
+  var btn = $('lookupBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang tra cứu…';
+
+  server('lookupByEmployeeId', [eid], function(data) {
+    btn.disabled = false;
+    btn.textContent = '🔍 Tra cứu';
+    renderEmployeeRequests(data);
+  }, function(e) {
+    btn.disabled = false;
+    btn.textContent = '🔍 Tra cứu';
+    msgEl.textContent = '❌ ' + (e && e.message ? e.message : String(e));
+    msgEl.className = 'notice error';
+    msgEl.classList.remove('hidden');
+  });
+}
+
+function renderEmployeeRequests(data) {
+  var reqs = data.requests || [];
+
+  // Thống kê
+  var total    = reqs.length;
+  var received = reqs.filter(function(r){ return r.received; }).length;
+  var pending  = reqs.filter(function(r){ return !r.received && String(r.hrStatus||'').toLowerCase().indexOf('reject') < 0; }).length;
+  var rejected = reqs.filter(function(r){ return String(r.hrStatus||'').toLowerCase().indexOf('reject') >= 0; }).length;
 
   var html = '<div class="result-box">';
-  html += '<h3>Thông tin yêu cầu: ' + esc(r.requestId) + '</h3>';
-  html += '<span class="' + statusClass + '">' + esc(r.overallStatus || '') + '</span>';
-  html += '<div class="result-grid" style="margin-top:12px">';
-  html += '<div><div class="label">Ngày đăng ký</div><div class="value">' + esc(r.requestDate || '–') + '</div></div>';
-  html += '<div><div class="label">Nhân viên</div><div class="value">' + esc(r.employeeName || '–') + '</div></div>';
-  html += '<div><div class="label">Bộ phận</div><div class="value">' + esc(r.department || '–') + '</div></div>';
-  html += '<div><div class="label">Loại yêu cầu</div><div class="value">' + esc(r.requestType || '–') + '</div></div>';
-  html += '<div><div class="label">Mặt hàng</div><div class="value">' + esc(r.category || '–') + '</div></div>';
-  html += '<div><div class="label">Mã PPE / SKU</div><div class="value">' + esc(r.itemCode || '–') + '</div></div>';
-  html += '<div><div class="label">Kích cỡ</div><div class="value">' + esc(r.size || '–') + '</div></div>';
-  html += '<div><div class="label">Số lượng</div><div class="value">' + esc(r.quantity) + '</div></div>';
-  html += '<div><div class="label">Trạng thái HR</div><div class="value">' + esc(r.hrStatus || '–') + '</div></div>';
-  html += '<div><div class="label">Ngày cấp phát</div><div class="value">' + esc(r.issueDate || '–') + '</div></div>';
-  if (r.requestRemarks) {
-    html += '<div style="grid-column:1/-1"><div class="label">Ghi chú</div><div class="value">' + esc(r.requestRemarks) + '</div></div>';
+  html += '<h3>' + esc(data.employeeId) + ' — ' + esc(data.employeeName) + '</h3>';
+  html += '<div style="color:var(--muted);font-size:12px;margin-bottom:12px">' + esc(data.department) + '</div>';
+
+  // Thẻ thống kê
+  html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px">';
+  html += statCard_('Tổng yêu cầu', total, '#1b2a21');
+  html += statCard_('Đang chờ',     pending,  '#a07000');
+  html += statCard_('Đã nhận',      received, '#1a6b3a');
+  html += statCard_('Từ chối',      rejected, '#9b2525');
+  html += '</div>';
+
+  if (!reqs.length) {
+    html += '<div style="text-align:center;color:var(--muted);padding:24px">Chưa có yêu cầu PPE nào.</div>';
+  } else {
+    // Bảng danh sách
+    html += '<div style="overflow-x:auto"><table>';
+    html += '<thead><tr>' +
+      '<th>Mã yêu cầu</th>' +
+      '<th>Ngày đăng ký</th>' +
+      '<th>Mặt hàng</th>' +
+      '<th>Size</th>' +
+      '<th>SL yêu cầu</th>' +
+      '<th>SL nhận</th>' +
+      '<th>Trạng thái</th>' +
+      '<th>Ngày cấp phát</th>' +
+      '</tr></thead><tbody>';
+
+    reqs.forEach(function(r) {
+      var os = String(r.overallStatus||'').toLowerCase();
+      var badge = 'status-badge';
+      if (os.indexOf('pending') >= 0 || os.indexOf('hr') >= 0) badge += ' pending';
+      else if (os.indexOf('issue') >= 0 || os.indexOf('complet') >= 0) badge += ' issued';
+      else if (os.indexOf('reject') >= 0) badge += ' rejected';
+
+      html += '<tr>';
+      html += '<td style="font-weight:600;white-space:nowrap">' + esc(r.requestId) + '</td>';
+      html += '<td style="white-space:nowrap">' + esc(r.requestDate) + '</td>';
+      html += '<td>' + esc(r.category) + (r.itemCode ? '<br><small style="color:var(--muted)">' + esc(r.itemCode) + '</small>' : '') + '</td>';
+      html += '<td>' + esc(r.size) + '</td>';
+      html += '<td style="text-align:center">' + esc(r.quantity) + '</td>';
+      html += '<td style="text-align:center;font-weight:700;color:' + (r.issuedQty > 0 ? '#1a6b3a' : '#a07000') + '">' + esc(r.issuedQty || '—') + '</td>';
+      html += '<td><span class="' + badge + '">' + esc(r.overallStatus) + '</span></td>';
+      html += '<td style="white-space:nowrap">' + esc(r.issueDate || '—') + '</td>';
+      html += '</tr>';
+    });
+
+    html += '</tbody></table></div>';
   }
-  html += '</div></div>';
+
+  html += '</div>';
   $('lookupResult').innerHTML = html;
 }
 
+function statCard_(label, value, color) {
+  return '<div style="background:#f3f7f4;border-radius:10px;padding:12px;text-align:center">' +
+         '<div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase">' + esc(label) + '</div>' +
+         '<div style="font-size:28px;font-weight:700;color:' + color + ';margin-top:4px">' + value + '</div>' +
+         '</div>';
+}
+
+function row_(label, value) {
+  return '<div><div class="label">' + esc(label) + '</div><div class="value">' + esc(value||'–') + '</div></div>';
+}
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
 // ---- INIT ----
-$('reqDate').value = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'});
+$('reqDate').value = new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Ho_Chi_Minh'});
 loadPublicCatalog();
 loadAllEmployees();
 
 var urlParams = new URLSearchParams(window.location.search);
-var requestedPage = urlParams.get('page') || urlParams.get('portal');
-if (requestedPage === 'mine') {
-  showPage('mine');
-} else {
-  showPage('new');
-}
+showPage((urlParams.get('page') || urlParams.get('portal')) === 'mine' ? 'mine' : 'new');
 </script>
 </body>
 </html>
