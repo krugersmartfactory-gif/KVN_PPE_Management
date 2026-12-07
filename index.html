@@ -290,15 +290,42 @@ function ensurePostTransport() {
   // Monitor iframe load
   KVN_PPE_POST_IFRAME.addEventListener('load', function() {
     console.log('📥 Iframe loaded');
+    
+    // Try to access iframe content
     try {
       var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
       console.log('📄 Iframe document:', iframeDoc ? 'accessible' : 'blocked');
       if (iframeDoc) {
         console.log('📝 Iframe HTML length:', iframeDoc.documentElement.innerHTML.length);
         console.log('📝 Iframe body text:', iframeDoc.body ? iframeDoc.body.innerText : 'no body');
+        
+        // Try to extract result from iframe content (fallback method)
+        var bodyText = iframeDoc.body ? iframeDoc.body.innerText : '';
+        if (bodyText && bodyText.indexOf('KVN_PPE_API_RESULT') >= 0) {
+          console.log('⚡ Trying to extract result from iframe body...');
+          try {
+            // The backend might be rendering result as text instead of sending postMessage
+            var match = bodyText.match(/result\s*=\s*(\{.*?\})\s*;/);
+            if (match && KVN_PPE_POST_PENDING) {
+              var result = JSON.parse(match[1]);
+              console.log('✅ Extracted result from iframe:', result);
+              var pending = KVN_PPE_POST_PENDING;
+              KVN_PPE_POST_PENDING = null;
+              clearTimeout(pending.timer);
+              if (result.ok && pending.ok) {
+                pending.ok(result.data);
+              } else if (pending.fail) {
+                pending.fail(new Error(result.error || 'Unknown error'));
+              }
+            }
+          } catch (parseError) {
+            console.error('Failed to parse iframe result:', parseError);
+          }
+        }
       }
     } catch (e) {
       console.warn('⚠️ Cannot access iframe content (CORS):', e.message);
+      console.log('💡 This is expected for cross-origin iframes. Waiting for postMessage...');
     }
   });
   
@@ -320,9 +347,12 @@ function ensurePostTransport() {
   console.log('✅ Form created and appended');
   
   window.addEventListener('message', function(event) {
-    // ENHANCED DEBUG: Log ALL postMessage events
+    // ENHANCED DEBUG: Log ALL postMessage events from ANY source
     console.log('🔔 postMessage received:', {
       origin: event.origin,
+      source: event.source === window ? 'window' : 
+              event.source === KVN_PPE_POST_IFRAME ? 'iframe-element' :
+              event.source === (KVN_PPE_POST_IFRAME ? KVN_PPE_POST_IFRAME.contentWindow : null) ? 'iframe-contentWindow' : 'other',
       type: event.data ? event.data.type : 'unknown',
       hasPending: !!KVN_PPE_POST_PENDING,
       fullData: event.data
@@ -334,6 +364,8 @@ function ensurePostTransport() {
     }
     
     var msg = event.data || {};
+    
+    // Check if this is our message type
     if (msg.type !== 'KVN_PPE_API_RESULT') {
       console.log('⚠️ Wrong message type:', msg.type);
       return;
@@ -341,12 +373,7 @@ function ensurePostTransport() {
     
     console.log('✅ Correct message type! Processing...');
     
-    // REMOVED: Origin validation - accept from ANY origin if message type matches
-    // This is acceptable because:
-    // 1. The iframe only loads our Apps Script URL
-    // 2. We validate the message structure (type + result)
-    // 3. The request is already authenticated server-side
-    
+    // Accept the message - no origin validation
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
     clearTimeout(pending.timer);
@@ -361,9 +388,23 @@ function ensurePostTransport() {
       console.error('❌ API error:', errorMsg);
       if (pending.fail) pending.fail(new Error(errorMsg));
     }
-  });
+  }, true); // Use capture phase to catch ALL messages
   
   console.log('✅ Message listener registered');
+  
+  // TEST: Send a test postMessage to verify the listener works
+  setTimeout(function() {
+    console.log('🧪 Testing postMessage mechanism...');
+    try {
+      window.postMessage({
+        type: 'TEST_MESSAGE',
+        test: true
+      }, '*');
+      console.log('✅ Test message sent');
+    } catch (e) {
+      console.error('❌ Test message failed:', e);
+    }
+  }, 1000);
 }
 
 function apiPost(action, payload, ok, fail) {
