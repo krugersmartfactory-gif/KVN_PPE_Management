@@ -267,12 +267,44 @@ function apiGet(action, args, ok, fail) {
 }
 
 function ensurePostTransport() {
-  if (KVN_PPE_POST_IFRAME && KVN_PPE_POST_FORM) return;
+  if (KVN_PPE_POST_IFRAME && KVN_PPE_POST_FORM) {
+    console.log('✅ Post transport already initialized');
+    return;
+  }
+  
+  console.log('🔧 Initializing post transport...');
+  
   KVN_PPE_POST_IFRAME = document.createElement('iframe');
   KVN_PPE_POST_IFRAME.name = 'kvnPpePostFrame';
   KVN_PPE_POST_IFRAME.id = 'kvnPpePostFrame';
-  KVN_PPE_POST_IFRAME.style.display = 'none';
+  // TEMPORARY: Make iframe visible for debugging
+  KVN_PPE_POST_IFRAME.style.position = 'fixed';
+  KVN_PPE_POST_IFRAME.style.bottom = '10px';
+  KVN_PPE_POST_IFRAME.style.right = '10px';
+  KVN_PPE_POST_IFRAME.style.width = '400px';
+  KVN_PPE_POST_IFRAME.style.height = '300px';
+  KVN_PPE_POST_IFRAME.style.border = '2px solid red';
+  KVN_PPE_POST_IFRAME.style.background = 'white';
+  KVN_PPE_POST_IFRAME.style.zIndex = '9999';
+  
+  // Monitor iframe load
+  KVN_PPE_POST_IFRAME.addEventListener('load', function() {
+    console.log('📥 Iframe loaded');
+    try {
+      var iframeDoc = KVN_PPE_POST_IFRAME.contentDocument || KVN_PPE_POST_IFRAME.contentWindow.document;
+      console.log('📄 Iframe document:', iframeDoc ? 'accessible' : 'blocked');
+      if (iframeDoc) {
+        console.log('📝 Iframe HTML length:', iframeDoc.documentElement.innerHTML.length);
+        console.log('📝 Iframe body text:', iframeDoc.body ? iframeDoc.body.innerText : 'no body');
+      }
+    } catch (e) {
+      console.warn('⚠️ Cannot access iframe content (CORS):', e.message);
+    }
+  });
+  
   document.body.appendChild(KVN_PPE_POST_IFRAME);
+  console.log('✅ Iframe created and appended');
+  
   KVN_PPE_POST_FORM = document.createElement('form');
   KVN_PPE_POST_FORM.method = 'POST';
   KVN_PPE_POST_FORM.action = KVN_PPE_API_URL;
@@ -285,6 +317,7 @@ function ensurePostTransport() {
   var payload = document.createElement('input'); payload.type = 'hidden'; payload.name = 'payload'; payload.id = 'kvnPpePostPayload';
   KVN_PPE_POST_FORM.appendChild(payload);
   document.body.appendChild(KVN_PPE_POST_FORM);
+  console.log('✅ Form created and appended');
   
   window.addEventListener('message', function(event) {
     // ENHANCED DEBUG: Log ALL postMessage events
@@ -329,26 +362,43 @@ function ensurePostTransport() {
       if (pending.fail) pending.fail(new Error(errorMsg));
     }
   });
+  
+  console.log('✅ Message listener registered');
 }
 
 function apiPost(action, payload, ok, fail) {
+  console.log('🚀 apiPost called with action:', action);
   ensurePostTransport();
   if (KVN_PPE_POST_PENDING) {
+    console.error('❌ Already have a pending request');
     if (fail) fail(new Error('Đang có yêu cầu khác được xử lý.'));
     return;
   }
   var input = document.getElementById('kvnPpePostPayload');
   input.value = JSON.stringify(payload || {});
+  console.log('📦 Payload set:', payload);
+  
   KVN_PPE_POST_PENDING = {ok:ok, fail:fail, timer:setTimeout(function() {
     console.warn('⏱️ Request timeout after 45 seconds');
+    console.warn('⚠️ No postMessage received from iframe');
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
     if (pending && pending.fail) {
       pending.fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
     }
   }, 45000)};
-  console.log('📤 Submitting form to iframe...');
-  KVN_PPE_POST_FORM.submit();
+  
+  console.log('📤 Submitting form to iframe at:', KVN_PPE_API_URL);
+  console.log('🎯 Iframe element:', KVN_PPE_POST_IFRAME);
+  console.log('📋 Form element:', KVN_PPE_POST_FORM);
+  
+  try {
+    KVN_PPE_POST_FORM.submit();
+    console.log('✅ Form submitted successfully');
+  } catch (e) {
+    console.error('❌ Form submit failed:', e);
+    if (fail) fail(e);
+  }
 }
 
 function esc(v) {
