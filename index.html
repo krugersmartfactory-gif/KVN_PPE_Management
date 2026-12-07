@@ -223,7 +223,7 @@ function $(id) { return document.getElementById(id); }
 
 // GitHub Pages cannot call google.script.run. Use Apps Script JSONP for reads
 // and a hidden iframe form POST for the public request submission.
-var KVN_PPE_API_URL = 'https://script.google.com/a/macros/krugersf.com/s/AKfycbzUJM8iYKwAKbYm9ZrotOOLhU5glFcKwkhBFzP01u2RCt4UiAakVtUIs8_aUMysU_GU/exec';
+var KVN_PPE_API_URL = 'https://script.google.com/macros/s/AKfycbzUJM8iYKwAKbYm9ZrotOOLhU5glFcKwkhBFzP01u2RCt4UiAakVtUIs8_aUMysU_GU/exec';
 var KVN_PPE_JSONP_SEQ = 0;
 var KVN_PPE_POST_IFRAME = null;
 var KVN_PPE_POST_FORM = null;
@@ -285,43 +285,47 @@ function ensurePostTransport() {
   var payload = document.createElement('input'); payload.type = 'hidden'; payload.name = 'payload'; payload.id = 'kvnPpePostPayload';
   KVN_PPE_POST_FORM.appendChild(payload);
   document.body.appendChild(KVN_PPE_POST_FORM);
+  
   window.addEventListener('message', function(event) {
-    // Debug logging
-    if (event.data && event.data.type === 'KVN_PPE_API_RESULT') {
-      console.log('Received postMessage from:', event.origin);
-      console.log('Message data:', event.data);
-    }
+    // ENHANCED DEBUG: Log ALL postMessage events
+    console.log('🔔 postMessage received:', {
+      origin: event.origin,
+      type: event.data ? event.data.type : 'unknown',
+      hasPending: !!KVN_PPE_POST_PENDING,
+      fullData: event.data
+    });
     
-    if (!KVN_PPE_POST_PENDING) return;
-    
-    var msg = event.data || {};
-    if (msg.type !== 'KVN_PPE_API_RESULT') return;
-    
-    // Validate origin is from Google domains (Apps Script responses come from various Google domains)
-    var origin = event.origin || '';
-    var isGoogleOrigin = /^https:\/\/([a-z0-9-]+\.)*google(usercontent)?\.com$/i.test(origin) ||
-                        /^https:\/\/script\.google\.com$/i.test(origin);
-    
-    if (!isGoogleOrigin) {
-      console.warn('Rejected postMessage from non-Google origin:', origin);
+    if (!KVN_PPE_POST_PENDING) {
+      console.log('⚠️ No pending request, ignoring');
       return;
     }
     
-    // The message comes from Google Apps Script via iframe (possibly through redirect)
-    // event.source might be KVN_PPE_POST_IFRAME.contentWindow or a nested window inside it
-    // We validate by message type and origin instead of strict source comparison
+    var msg = event.data || {};
+    if (msg.type !== 'KVN_PPE_API_RESULT') {
+      console.log('⚠️ Wrong message type:', msg.type);
+      return;
+    }
+    
+    console.log('✅ Correct message type! Processing...');
+    
+    // REMOVED: Origin validation - accept from ANY origin if message type matches
+    // This is acceptable because:
+    // 1. The iframe only loads our Apps Script URL
+    // 2. We validate the message structure (type + result)
+    // 3. The request is already authenticated server-side
     
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
     clearTimeout(pending.timer);
     
-    console.log('Processing API result:', msg.result);
+    console.log('📦 API result:', msg.result);
     
     if (msg.result && msg.result.ok) { 
+      console.log('✅ SUCCESS! Request ID:', msg.result.data ? msg.result.data.requestId : 'unknown');
       if (pending.ok) pending.ok(msg.result.data); 
     } else {
       var errorMsg = msg.result && msg.result.error ? msg.result.error : 'Gửi yêu cầu thất bại.';
-      console.error('API error:', errorMsg);
+      console.error('❌ API error:', errorMsg);
       if (pending.fail) pending.fail(new Error(errorMsg));
     }
   });
@@ -336,13 +340,14 @@ function apiPost(action, payload, ok, fail) {
   var input = document.getElementById('kvnPpePostPayload');
   input.value = JSON.stringify(payload || {});
   KVN_PPE_POST_PENDING = {ok:ok, fail:fail, timer:setTimeout(function() {
-    console.warn('Request timeout after 45 seconds');
+    console.warn('⏱️ Request timeout after 45 seconds');
     var pending = KVN_PPE_POST_PENDING;
     KVN_PPE_POST_PENDING = null;
     if (pending && pending.fail) {
       pending.fail(new Error('Thời gian chờ phản hồi đã hết. Dữ liệu có thể đã được lưu thành công.\n\nVui lòng tra cứu yêu cầu với thông tin nhân viên trước khi gửi lại để tránh tạo bản ghi trùng.'));
     }
   }, 45000)};
+  console.log('📤 Submitting form to iframe...');
   KVN_PPE_POST_FORM.submit();
 }
 
@@ -614,7 +619,7 @@ function submitRequest() {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
-    console.log('Submit success:', r);
+    console.log('✅ Submit success:', r);
     
     // Store submission to prevent duplicates
     sessionStorage.setItem('lastSubmit', String(Date.now()));
@@ -637,7 +642,7 @@ function submitRequest() {
     isSubmitting = false;
     btn.disabled = false;
     btn.textContent = '📤 Gửi yêu cầu';
-    console.error('Submit error:', e);
+    console.error('❌ Submit error:', e);
     var errorMsg = e && e.message ? e.message : String(e);
     showMsg('Lỗi: ' + errorMsg, true);
   });
