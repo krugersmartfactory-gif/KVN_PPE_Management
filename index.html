@@ -840,23 +840,32 @@ function lookupRequest() {
   var code = $('lookupCode').value.trim();
   
   console.log('🔍 Lookup request:', {id: id, code: code});
+  console.log('📏 Length check:', {idLength: id.length, codeLength: code.length});
+  console.log('🔤 Character codes:', {
+    idChars: id.split('').map(c => c.charCodeAt(0)),
+    codeChars: code.split('').map(c => c.charCodeAt(0))
+  });
   
   if (!id || !code) {
+    console.error('❌ Empty fields detected');
     alert('Vui lòng nhập Mã yêu cầu và Mã tra cứu.');
     return;
   }
   
-  // Validate format
-  if (!/^PPE-\d{6}-\d{3}$/.test(id)) {
-    alert('Mã yêu cầu không đúng định dạng.\nVí dụ: PPE-071226-015');
+  // More lenient validation - just check basic structure
+  if (id.length < 10) {
+    console.error('❌ Request ID too short:', id);
+    alert('Mã yêu cầu không hợp lệ.\nVí dụ đúng: PPE-071226-015');
     return;
   }
   
-  if (!/^\d{6}$/.test(code)) {
-    alert('Mã tra cứu phải là 6 chữ số.\nVí dụ: 296665');
+  if (code.length !== 6 || !/^\d+$/.test(code)) {
+    console.error('❌ Access code invalid:', code);
+    alert('Mã tra cứu phải là 6 chữ số.\nVí dụ: 581939');
     return;
   }
   
+  console.log('✅ Validation passed');
   console.log('📤 Sending lookup request...');
   
   server('lookupMyRequest', [id, code], function(r) {
